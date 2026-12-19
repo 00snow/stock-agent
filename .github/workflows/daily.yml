@@ -1,0 +1,31 @@
+# 每個交易日台北時間 21:30（融資融券資料公布後）自動更新資料並推回 GitHub，
+# Streamlit Cloud 偵測到 repo 更新後會自動重新部署，網頁就會顯示最新建議。
+name: daily-update
+on:
+  schedule:
+    - cron: "30 13 * * 1-5"   # UTC 13:30 = 台北 21:30，週一到週五
+  workflow_dispatch: {}         # 也可以在 Actions 頁面手動執行
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Taipei
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt pytest
+      - name: 自動化測試（失敗就不更新）
+        run: python -m pytest -q tests
+      - run: python daily_update.py
+      - name: commit data
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/stock_agent.db
+          git diff --cached --quiet || git commit -m "daily update $(date +%F)"
+          git push

@@ -1,0 +1,4 @@
+data/daily_log.txt
+__pycache__/
+venv/
+.streamlit/secrets.toml
