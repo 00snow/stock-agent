@@ -472,6 +472,28 @@ def odd_lot_shares(budget, price, P: Params) -> int:
     return sh
 
 
+def merge_holdings(holdings: pd.DataFrame, alloc: pd.DataFrame) -> list:
+    """
+    使用者按「我已照建議買進」時，把建議股數加進目前持股。
+    holdings：欄位 代號／股數／平均成本；alloc：allocate() 的結果（代號／參考價／建議股數）。
+    同一檔股票合併成一列，平均成本用「加權平均」重新計算；股數為 0 的列會被拿掉。
+    回傳 [(代號, 股數, 平均成本), ...]，可直接寫進 SQLite 的 holdings 表。
+    """
+    pos = {}
+    for _, r in holdings.iterrows():
+        code = str(r["代號"]).strip()
+        sh = float(pd.to_numeric(r["股數"], errors="coerce") or 0)
+        cost = float(pd.to_numeric(r["平均成本"], errors="coerce") or 0)
+        if code and code.lower() != "none":
+            s0, c0 = pos.get(code, (0.0, 0.0))
+            pos[code] = (s0 + sh, c0 + sh * cost)
+    for _, r in alloc.iterrows():
+        code, sh, px = str(r["代號"]), float(r["建議股數"]), float(r["參考價"])
+        s0, c0 = pos.get(code, (0.0, 0.0))
+        pos[code] = (s0 + sh, c0 + sh * px)
+    return [(c, s_, round(t / s_, 2)) for c, (s_, t) in pos.items() if s_ > 0]
+
+
 def allocate(picks: pd.DataFrame, monthly: float, cash: float, holdings_value: dict,
              bench_price: float, P: Params, crash=False, weak=False) -> pd.DataFrame:
     """

@@ -469,7 +469,9 @@ with tabs[2]:
     c1, c2 = st.columns([1, 2])
     with c1:
         section("輸入")
-        cash = st.number_input("目前現金餘額（元）", 0, 10_000_000, 0, step=500)
+        if "cash_after_buy" in st.session_state:  # 上一次按了「已照建議買進」→ 現金改成買完剩下的
+            st.session_state["cash"] = int(st.session_state.pop("cash_after_buy"))
+        cash = st.number_input("目前現金餘額（元）", 0, 10_000_000, step=500, key="cash")
         st.caption(f"每月投入：{monthly:,} 元（左側設定）")
     with c2:
         section("目前持股（可直接編輯、新增列）")
@@ -521,6 +523,17 @@ with tabs[2]:
     else:
         st.dataframe(alloc2, hide_index=True, width="stretch")
     st.caption(f"買完剩餘現金：約 {alloc2.attrs.get('remaining_cash', 0):,.0f} 元。")
+    if len(alloc2):
+        if st.button("✅ 我已照建議買進（加入目前持股）", type="primary"):
+            st.session_state["bought"] = ac.merge_holdings(h, alloc2)
+            st.session_state["cash_after_buy"] = alloc2.attrs.get("remaining_cash", 0)
+            con.execute("DELETE FROM holdings")
+            con.executemany("INSERT OR REPLACE INTO holdings VALUES(?,?,?)", st.session_state["bought"])
+            con.commit()
+            st.rerun()
+        st.caption("這不是下單：請先在券商 App 買進，再按這個按鈕記帳。股數與成本用建議值填入，可在上方表格改成實際成交價。")
+    if st.session_state.pop("bought", None):
+        st.success("已加入目前持股，現金也改成買完剩下的金額。")
     if len(alloc2):
         pie = go.Figure(go.Pie(labels=alloc2["代號"] + " " + alloc2["名稱"], values=alloc2["預估金額"], hole=.6,
                                marker=dict(colors=[GOLD, BLUE, DOWN, UP, GREY])))
